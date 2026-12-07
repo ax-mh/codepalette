@@ -29,3 +29,8 @@ def contrast_ratio(a: str, b: str) -> float:
     """WCAG 2.x contrast ratio between two hex colors (1.0 to 21.0)."""
     la, lb = sorted((_luminance(hex_to_rgb(a)), _luminance(hex_to_rgb(b))), reverse=True)
     return round((la + 0.05) / (lb + 0.05), 2)
+
+
+def invert(value: str) -> str:
+    """The complementary color: each channel mirrored (255 - c)."""
+    return rgb_to_hex(tuple(255 - c for c in hex_to_rgb(value)))
