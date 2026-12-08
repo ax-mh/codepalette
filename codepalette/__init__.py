@@ -41,3 +41,14 @@ def darken(value: str, amount: float) -> str:
 def invert(value: str) -> str:
     """The complementary color: each channel mirrored (255 - c)."""
     return rgb_to_hex(tuple(255 - c for c in hex_to_rgb(value)))
+
+
+def grayscale(value: str) -> str:
+    """Perceptual grayscale using Rec. 709 luma weights.
+
+    >>> grayscale("#ff0000")
+    '#363636'
+    """
+    r, g, b = hex_to_rgb(value)
+    y = round(0.2126 * r + 0.7152 * g + 0.0722 * b)
+    return rgb_to_hex((y, y, y))
