@@ -44,7 +44,11 @@ def invert(value: str) -> str:
 
 
 def grayscale(value: str) -> str:
-    """Perceptual grayscale using Rec. 709 luma weights."""
+    """Perceptual grayscale using Rec. 709 luma weights.
+
+    >>> grayscale("#ff0000")
+    '#363636'
+    """
     r, g, b = hex_to_rgb(value)
     y = round(0.2126 * r + 0.7152 * g + 0.0722 * b)
     return rgb_to_hex((y, y, y))
