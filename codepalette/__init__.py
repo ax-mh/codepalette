@@ -52,3 +52,8 @@ def grayscale(value: str) -> str:
     r, g, b = hex_to_rgb(value)
     y = round(0.2126 * r + 0.7152 * g + 0.0722 * b)
     return rgb_to_hex((y, y, y))
+
+
+def is_light(value: str) -> bool:
+    """True when black text reads better than white on this color."""
+    return contrast_ratio(value, "#000000") >= contrast_ratio(value, "#ffffff")
