@@ -38,6 +38,13 @@ def darken(value: str, amount: float) -> str:
     return rgb_to_hex(tuple(round(c * (1 - amount)) for c in hex_to_rgb(value)))
 
 
+def lighten(value: str, amount: float) -> str:
+    """Mix a color toward white by `amount` (0 to 1)."""
+    if not 0 <= amount <= 1:
+        raise ValueError("amount must be between 0 and 1")
+    return rgb_to_hex(tuple(round(c + (255 - c) * amount) for c in hex_to_rgb(value)))
+
+
 def invert(value: str) -> str:
     """The complementary color: each channel mirrored (255 - c)."""
     return rgb_to_hex(tuple(255 - c for c in hex_to_rgb(value)))
