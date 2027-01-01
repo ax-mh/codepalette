@@ -27,7 +27,7 @@ class MixTests(unittest.TestCase):
     def test_amount_out_of_range(self):
         for amount in (-0.1, 1.1):
             with self.subTest(amount=amount), self.assertRaises(ValueError):
-                mix("#000000", "#ffffff", amount)
+                mix("#404040", "#808080", amount)
 
     def test_invalid_color(self):
         with self.assertRaises(ValueError):
