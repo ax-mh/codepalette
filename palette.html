@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Color palette</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1100px; padding: 24px; background: #f2f2f2; color: #222; font: 16px/1.4 system-ui, sans-serif; }
+  h1 { margin: 0 0 16px; font-size: 24px; }
+  fieldset { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 24px; padding: 0; border: 0; }
+  legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+  :focus-visible { outline: 3px solid #1a5fd0; outline-offset: 3px; }
+  #base { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 48px; margin-bottom: 24px; }
+  #wheel {
+    position: relative; width: 300px; height: 300px; border-radius: 50%;
+    background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  }
+  .marker { position: absolute; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #222; transform: translate(-50%, -50%); pointer-events: none; }
+  #marker { width: 34px; height: 34px; border-width: 4px; cursor: grab; pointer-events: auto; touch-action: none; }
+  #marker:active { cursor: grabbing; }
+  #fields { flex: 1 1 260px; max-width: 360px; }
+  #fields label { display: block; margin-bottom: 4px; font-weight: 600; }
+  #brightness { width: 100%; margin: 0 0 24px; }
+  #hex { width: 130px; padding: 8px; border: 1px solid #767676; border-radius: 4px; font: 18px ui-monospace, monospace; }
+  #error { min-height: 1.4em; margin: 6px 0 0; color: #b00020; }
+  #swatches { display: flex; }
+  .swatch { flex: 1; height: 220px; padding: 12px; border: 0; cursor: pointer; font: 18px ui-monospace, monospace; }
+  .swatch:focus-visible { position: relative; }
+  .swatch span { display: block; min-height: 1.4em; font: 14px system-ui, sans-serif; }
+  #message { min-height: 1.4em; }
+  @media (max-width: 640px) {
+    #wheel { width: 260px; height: 260px; margin: 0 auto; }
+    #swatches { flex-direction: column; }
+    .swatch { flex: none; width: 100%; height: 84px; }
+  }
+</style>
+</head>
+<body>
+<h1>Color palette</h1>
+
+<fieldset id="rules">
+  <legend>Harmony rule</legend>
+  <label><input type="radio" name="rule" value="analogous" autocomplete="off" checked> Analogous</label>
+  <label><input type="radio" name="rule" value="monochromatic" autocomplete="off"> Monochromatic</label>
+  <label><input type="radio" name="rule" value="triad" autocomplete="off"> Triad</label>
+  <label><input type="radio" name="rule" value="complementary" autocomplete="off"> Complementary</label>
+  <label><input type="radio" name="rule" value="shades" autocomplete="off"> Shades</label>
+</fieldset>
+
+<div id="base">
+  <div id="wheel">
+    <div class="marker"></div>
+    <div class="marker"></div>
+    <div class="marker"></div>
+    <div class="marker"></div>
+    <div class="marker" id="marker" tabindex="0" role="slider" aria-label="Base color on the wheel" aria-valuemin="0" aria-valuemax="360"></div>
+  </div>
+  <div id="fields">
+    <label for="brightness">Brightness</label>
+    <input type="range" id="brightness" min="0" max="100" autocomplete="off">
+    <label for="hex">Base color</label>
+    <input type="text" id="hex" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="error">
+    <p id="error" role="alert"></p>
+  </div>
+</div>
+
+<div id="swatches">
+  <button type="button" class="swatch"><b></b><span></span></button>
+  <button type="button" class="swatch"><b></b><span></span></button>
+  <button type="button" class="swatch"><b></b><span></span></button>
+  <button type="button" class="swatch"><b></b><span></span></button>
+  <button type="button" class="swatch"><b></b><span></span></button>
+</div>
+<p id="message" role="status"></p>
+
+<script>
+"use strict";
+
+// A color is { h, s, v }: hue from 0 to 360, saturation and brightness from 0 to 100.
+
+// Keeps the noise of floating point away from the limits below.
+const tidy = (number) => Math.round(number * 1e6) / 1e6;
+
+function parseHex(text) {
+  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim());
+  if (!match) return null;
+  const digits = match[1].length === 3 ? match[1].replace(/./g, "$&$&") : match[1];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(digits.slice(i, i + 2), 16));
+  const max = Math.max(r, g, b);
+  const range = max - Math.min(r, g, b);
+  let h = 0;
+  if (range) {
+    if (max === r) h = (g - b) / range;
+    else if (max === g) h = (b - r) / range + 2;
+    else h = (r - g) / range + 4;
+  }
+  return { h: (h * 60 + 360) % 360, s: max ? (range / max) * 100 : 0, v: (max / 255) * 100 };
+}
+
+function toRgb({ h, s, v }) {
+  return [5, 3, 1].map((n) => {
+    const k = (n + h / 60) % 6;
+    const part = Math.max(0, Math.min(k, 4 - k, 1));
+    return Math.round(tidy(255 * (v / 100) * (1 - (s / 100) * part)));
+  });
+}
+
+function toHex(color) {
+  return "#" + toRgb(color).map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+const turn = (c, degrees) => ({ ...c, h: (c.h + degrees + 360) % 360 });
+const fade = (c, factor) => ({ ...c, s: c.s * factor });
+const otherBrightness = (c) => ({ ...c, v: tidy(c.v) < 60 ? c.v + 40 : c.v - 40 });
+
+// Past 0 or 100 the brightness continues at the other end.
+function shade(c, points) {
+  const v = tidy(c.v + points);
+  return { ...c, v: v > 100 ? v - 100 : v < 0 ? v + 100 : v };
+}
+
+const RULES = {
+  analogous: (c) => [turn(c, -60), turn(c, -30), c, turn(c, 30), turn(c, 60)],
+  monochromatic: (c) => [fade(c, 0.25), fade(c, 0.5), c, otherBrightness(c), otherBrightness(fade(c, 0.5))],
+  triad: (c) => [turn(c, 120), otherBrightness(turn(c, 120)), c, otherBrightness(turn(c, 240)), turn(c, 240)],
+  complementary: (c) => [fade(c, 0.5), otherBrightness(c), c, otherBrightness(turn(c, 180)), turn(c, 180)],
+  shades: (c) => [shade(c, -40), shade(c, -20), c, shade(c, 20), shade(c, 40)],
+};
+
+function palette(rule, base) {
+  return RULES[rule](base);
+}
+
+// Black or white, whichever has more contrast on the color (WCAG luminance).
+function textColor(color) {
+  const [r, g, b] = toRgb(color).map((c) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
+}
+
+function start() {
+  const $ = (id) => document.getElementById(id);
+  const wheel = $("wheel");
+  const marker = $("marker");
+  const small = wheel.querySelectorAll(".marker:not(#marker)");
+  const swatches = [...document.querySelectorAll(".swatch")];
+  const copiedTimers = new Map();
+
+  let rule = "analogous";
+  let base = parseHex("#ff6633");
+
+  // Hue 0 is at the top and grows clockwise. x and y go from -1 to 1.
+  function position({ h, s }) {
+    const angle = (h * Math.PI) / 180;
+    return { x: (Math.sin(angle) * s) / 100, y: (-Math.cos(angle) * s) / 100 };
+  }
+
+  function place(element, color) {
+    const { x, y } = position(color);
+    element.style.left = `${50 + 50 * x}%`;
+    element.style.top = `${50 + 50 * y}%`;
+    element.style.background = toHex(color);
+  }
+
+  function endCopied(swatch) {
+    clearTimeout(copiedTimers.get(swatch));
+    swatch.querySelector("span").textContent = "";
+  }
+
+  function render() {
+    const colors = palette(rule, base);
+    swatches.forEach((swatch, i) => {
+      swatch.style.background = toHex(colors[i]);
+      swatch.style.color = textColor(colors[i]);
+      swatch.querySelector("b").textContent = toHex(colors[i]);
+      endCopied(swatch);
+    });
+    colors.filter((_, i) => i !== 2).forEach((color, i) => place(small[i], color));
+    place(marker, base);
+    marker.setAttribute("aria-valuenow", Math.round(base.h));
+    marker.setAttribute("aria-valuetext", `${toHex(base)}, hue ${Math.round(base.h)}°, saturation ${Math.round(base.s)}%`);
+    $("brightness").value = Math.round(base.v);
+    $("message").textContent = "";
+  }
+
+  function setBase(color) {
+    base = color;
+    $("hex").value = toHex(base);
+    $("error").textContent = "";
+    render();
+  }
+
+  function moveTo(x, y) {
+    const radius = Math.hypot(x, y);
+    // The center has no direction, so the hue stays.
+    const h = radius < 1e-6 ? base.h : ((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360;
+    setBase({ h, s: Math.min(radius, 1) * 100, v: base.v });
+  }
+
+  function pointerPosition(event) {
+    const box = wheel.getBoundingClientRect();
+    return {
+      x: ((event.clientX - box.left) / box.width) * 2 - 1,
+      y: ((event.clientY - box.top) / box.height) * 2 - 1,
+    };
+  }
+
+  // Where the pointer took hold of the marker, so that it does not jump.
+  let grip = null;
+  marker.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || grip) return;
+    const at = pointerPosition(event);
+    const { x, y } = position(base);
+    grip = { x: at.x - x, y: at.y - y, id: event.pointerId };
+    marker.setPointerCapture(event.pointerId);
+  });
+  marker.addEventListener("pointermove", (event) => {
+    if (!grip || event.pointerId !== grip.id) return;
+    const at = pointerPosition(event);
+    moveTo(at.x - grip.x, at.y - grip.y);
+  });
+  marker.addEventListener("lostpointercapture", () => { grip = null; });
+
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  marker.addEventListener("keydown", (event) => {
+    const arrow = ARROWS[event.key];
+    if (!arrow || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const { x, y } = position(base);
+    moveTo(x + arrow[0] * 0.02, y + arrow[1] * 0.02);
+  });
+
+  $("brightness").addEventListener("input", (event) => {
+    setBase({ ...base, v: Number(event.target.value) });
+  });
+
+  // The palette follows while somebody types, but they see an error only when they are done.
+  $("hex").addEventListener("input", (event) => {
+    const color = parseHex(event.target.value);
+    $("error").textContent = "";
+    if (!color) return;
+    base = color;
+    render();
+  });
+  $("hex").addEventListener("change", (event) => {
+    const color = parseHex(event.target.value);
+    if (color) setBase(color);
+    else $("error").textContent = "This is not a hex code. Write it like #ff6633 or f63.";
+  });
+
+  $("rules").addEventListener("change", (event) => {
+    rule = event.target.value;
+    render();
+  });
+
+  function copyByCommand(text) {
+    const field = document.createElement("textarea");
+    const focused = document.activeElement;
+    field.value = text;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.append(field);
+    field.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      // The caller says that it did not work.
+    }
+    field.remove();
+    if (focused) focused.focus();
+    return copied;
+  }
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Some browsers have no clipboard for a page opened from a file.
+      return copyByCommand(text);
+    }
+  }
+
+  for (const swatch of swatches) {
+    swatch.addEventListener("click", async () => {
+      const hex = swatch.querySelector("b").textContent;
+      const copied = await copy(hex);
+      endCopied(swatch);
+      if (copied) {
+        swatch.querySelector("span").textContent = "Copied";
+        $("message").textContent = `${hex} is on the clipboard.`;
+        copiedTimers.set(swatch, setTimeout(() => endCopied(swatch), 1500));
+      } else {
+        $("message").textContent = `The browser did not allow copying. Select the code here: ${hex}`;
+      }
+    });
+  }
+
+  setBase(base);
+}
+
+// The tests run this script in Node, where there is no document.
+if (typeof document !== "undefined") start();
+</script>
+</body>
+</html>
